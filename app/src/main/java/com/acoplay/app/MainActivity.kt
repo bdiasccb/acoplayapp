@@ -3,7 +3,6 @@ package com.acoplay.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,14 +13,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -45,7 +41,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,7 +93,6 @@ private sealed interface Screen {
     data class Main(val acc: Account) : Screen
 }
 
-private val TABS = listOf("Início", "Ao vivo", "Filmes", "Séries")
 private data class Rail(val title: String, val kind: Kind, val items: List<Item>)
 
 @Composable
@@ -136,90 +130,32 @@ fun AcoApp(tick: Int, play: PlayFn) {
     }
 }
 
+/** Fundo: tons da marca (verde-água) + imagem de fundo da revenda. */
 @Composable
 fun Backdrop(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     Box(Modifier.fillMaxSize().background(Bg)) {
         AsyncImage(
             model = Panel.bgUrl(ctx), contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(0.5f)
+            modifier = Modifier.fillMaxSize().alpha(0.35f)
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.radialGradient(listOf(Accent.copy(alpha = 0.28f), Color.Transparent), center = Offset(1500f, -100f), radius = 1300f)
+                Brush.radialGradient(listOf(Color(0xFF0E4A4B).copy(alpha = 0.85f), Color.Transparent), center = Offset(0f, 0f), radius = 1800f)
             )
         )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Bg.copy(alpha = 0.25f), Bg.copy(alpha = 0.9f)))))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(listOf(Accent.copy(alpha = 0.22f), Color.Transparent), center = Offset(1700f, -100f), radius = 1200f)
+            )
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = 0.75f)))))
         content()
     }
 }
 
 @Composable
-fun MainScreen(x: Xtream, acc: Account, tick: Int, play: PlayFn) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var series by remember { mutableStateOf<Item?>(null) }
-    val open: (Item) -> Unit = { item ->
-        if (item.kind == Kind.SERIES) series = item
-        else play(item.name, item.image, x.streamUrl(item), item.kind == Kind.MOVIE)
-    }
-    val s = series
-    if (s != null) {
-        BackHandler { series = null }
-        SeriesScreen(x, s, play)
-        return
-    }
-    BackHandler(enabled = tab != 0) { tab = 0 }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 700.dp
-        Column(Modifier.fillMaxSize()) {
-            TopBar(wide, tab, { tab = it }, acc)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    0 -> HomeTab(x, wide, tick, open, play) { tab = it }
-                    1 -> BrowseTab(x, Kind.LIVE, wide, open)
-                    2 -> BrowseTab(x, Kind.MOVIE, wide, open)
-                    else -> BrowseTab(x, Kind.SERIES, wide, open)
-                }
-            }
-            if (!wide) {
-                Row(
-                    Modifier.padding(16.dp).fillMaxWidth().glass(RoundedCornerShape(50)).padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    TABS.forEachIndexed { i, t -> PillButton(t, i == tab, Modifier.weight(1f)) { tab = i } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TopBar(wide: Boolean, tab: Int, onTab: (Int) -> Unit, acc: Account) {
-    val ctx = LocalContext.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = pad(wide), vertical = if (wide) 20.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AsyncImage(
-            model = Panel.logoUrl(ctx), contentDescription = "AcoPlay", contentScale = ContentScale.Fit,
-            modifier = Modifier.height(if (wide) 40.dp else 32.dp).widthIn(max = 160.dp)
-        )
-        Spacer(Modifier.weight(1f))
-        if (wide) {
-            Row(Modifier.glass(RoundedCornerShape(50)).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TABS.forEachIndexed { i, t -> PillButton(t, i == tab) { onTab(i) } }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(clockText(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        } else if (acc.expire.isNotBlank()) {
-            Text("Ativo até " + acc.expire, color = Muted, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun HomeTab(x: Xtream, wide: Boolean, tick: Int, open: (Item) -> Unit, play: PlayFn, goTab: (Int) -> Unit) {
+fun HomeTab(x: Xtream, wide: Boolean, tick: Int, open: (Item) -> Unit, play: PlayFn, goTab: (Int) -> Unit) {
     val ctx = LocalContext.current
     var banners by remember { mutableStateOf(emptyList<String>()) }
     var rails by remember { mutableStateOf<List<Rail>?>(null) }
@@ -334,62 +270,7 @@ private fun RailRow(title: String, wide: Boolean, content: LazyListScope.() -> U
 }
 
 @Composable
-private fun BrowseTab(x: Xtream, kind: Kind, wide: Boolean, open: (Item) -> Unit) {
-    var cats by remember(kind) { mutableStateOf<List<Category>?>(null) }
-    var sel by remember(kind) { mutableStateOf<Category?>(null) }
-    var items by remember(kind) { mutableStateOf<List<Item>?>(null) }
-    LaunchedEffect(kind) {
-        val c = withContext(Dispatchers.IO) { runCatching { x.categories(kind) }.getOrDefault(emptyList()) }
-        cats = c
-        sel = c.firstOrNull()
-    }
-    LaunchedEffect(kind, sel) {
-        val c = sel ?: return@LaunchedEffect
-        items = null
-        items = withContext(Dispatchers.IO) { runCatching { x.items(kind, c.id) }.getOrDefault(emptyList()) }
-    }
-
-    val catList = cats
-    if (catList == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-        return
-    }
-    if (catList.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nada por aqui ainda.", color = Muted) }
-        return
-    }
-
-    if (wide) {
-        Row(Modifier.fillMaxSize()) {
-            LazyColumn(
-                Modifier.width(280.dp).fillMaxHeight().padding(start = 40.dp, bottom = 20.dp)
-                    .glass(RoundedCornerShape(28.dp), 0.08f),
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(catList) { c ->
-                    PillButton(c.name, c == sel, Modifier.fillMaxWidth()) { sel = c }
-                }
-            }
-            ItemGrid(items, kind, true, open, Modifier.weight(1f))
-        }
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(catList) { c ->
-                    PillButton(c.name, c == sel, Modifier.glass(RoundedCornerShape(50), 0.06f)) { sel = c }
-                }
-            }
-            ItemGrid(items, kind, false, open, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun ItemGrid(list: List<Item>?, kind: Kind, wide: Boolean, open: (Item) -> Unit, modifier: Modifier) {
+fun ItemGrid(list: List<Item>?, kind: Kind, wide: Boolean, open: (Item) -> Unit, modifier: Modifier) {
     if (list == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
         return
@@ -412,7 +293,7 @@ private fun ItemGrid(list: List<Item>?, kind: Kind, wide: Boolean, open: (Item) 
 }
 
 @Composable
-private fun SeriesScreen(x: Xtream, s: Item, play: PlayFn) {
+fun SeriesScreen(x: Xtream, s: Item, play: PlayFn) {
     var seasons by remember { mutableStateOf<Map<String, List<Episode>>?>(null) }
     var season by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(s.id) {
@@ -494,7 +375,6 @@ private fun LoginScreen(onDone: () -> Unit) {
         focusedLabelColor = Accent, unfocusedLabelColor = Muted, cursorColor = Accent
     )
 
-    // Botão Prosseguir: pede ao painel (ChatBot) para gerar o teste neste MAC.
     val prosseguir: () -> Unit = {
         if (!busy) scope.launch {
             busy = true
