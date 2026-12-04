@@ -69,7 +69,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val TABS = listOf("TV", "DESTAQUES", "FILMES", "SÉRIES", "KIDS")
+private val TABS = listOf("TV", "JOGOS", "DESTAQUES", "FILMES", "SÉRIES", "KIDS")
 private val KIDS_RX = Regex("kid|infantil|desenho|anima|crian|cartoon|disney|nick|baby|junior|pixar", RegexOption.IGNORE_CASE)
 
 data class CatEntry(val kind: Kind, val cat: Category, val label: String)
@@ -98,9 +98,10 @@ fun MainScreen(x: Xtream, acc: Account, tick: Int, play: PlayFn) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
                     0 -> TvTab(x, acc, wide, tick)
-                    1 -> HomeTab(x, wide, tick, open, play) { tab = it }
-                    2 -> BrowseTab("filmes", x, wide, open) { x.categories(Kind.MOVIE).map { CatEntry(Kind.MOVIE, it, it.name) } }
-                    3 -> BrowseTab("series", x, wide, open) { x.categories(Kind.SERIES).map { CatEntry(Kind.SERIES, it, it.name) } }
+                    1 -> JogosTab(x, acc, wide)
+                    2 -> HomeTab(x, wide, tick, open, play) { tab = 3 }
+                    3 -> BrowseTab("filmes", x, wide, open) { x.categories(Kind.MOVIE).map { CatEntry(Kind.MOVIE, it, it.name) } }
+                    4 -> BrowseTab("series", x, wide, open) { x.categories(Kind.SERIES).map { CatEntry(Kind.SERIES, it, it.name) } }
                     else -> BrowseTab("kids", x, wide, open) { kidsCategories(x) }
                 }
             }
