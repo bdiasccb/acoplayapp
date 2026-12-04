@@ -15,9 +15,10 @@ import java.util.concurrent.TimeUnit
 
 /* ===== Configuração: troque aqui se mudar o endereço do painel ===== */
 object Config {
-    const val PANEL = "https://acoplay.com.br/newibo/api/"
+    // TESTE: painel de teste. Para usar o painel de verdade, troque newacoplay por newibo.
+    const val PANEL = "https://acoplay.com/newacoplay/api/"
     // Link do QR Code da tela de entrada. O MAC do aparelho vai no final.
-    const val QR_URL = "https://acoplay.com.br/newibo/api/pagamento.php?mac="
+    const val QR_URL = "https://acoplay.com/newacoplay/api/pagamento.php?mac="
 }
 
 data class Account(val host: String, val user: String, val pass: String, val name: String, val expire: String)
