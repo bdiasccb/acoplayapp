@@ -1,5 +1,6 @@
 package com.acoplay.app
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,7 +97,7 @@ fun MainScreen(x: Xtream, acc: Account, tick: Int, play: PlayFn) {
             TabBar(wide, tab) { tab = it }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    0 -> TvTab(x, wide, tick, play)
+                    0 -> TvTab(x, acc, wide, tick)
                     1 -> HomeTab(x, wide, tick, open, play) { tab = it }
                     2 -> BrowseTab("filmes", x, wide, open) { x.categories(Kind.MOVIE).map { CatEntry(Kind.MOVIE, it, it.name) } }
                     3 -> BrowseTab("series", x, wide, open) { x.categories(Kind.SERIES).map { CatEntry(Kind.SERIES, it, it.name) } }
@@ -179,26 +179,27 @@ private fun TabText(text: String, selected: Boolean, wide: Boolean, onClick: () 
     }
 }
 
+/** Aba TV: lista de canais à esquerda e o canal tocando ao lado. OK no canal tocando abre a tela cheia. */
 @Composable
-private fun TvTab(x: Xtream, wide: Boolean, tick: Int, play: PlayFn) {
-    var cats by remember { mutableStateOf<List<Category>?>(null) }
-    var catIdx by rememberSaveable { mutableIntStateOf(0) }
+private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
+    val ctx = LocalContext.current
     var chans by remember { mutableStateOf<List<Item>?>(null) }
     var current by remember { mutableStateOf<Item?>(null) }
     var full by remember { mutableStateOf(false) }
+    var epg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tick) { full = false }
     LaunchedEffect(Unit) {
-        cats = withContext(Dispatchers.IO) { runCatching { x.categories(Kind.LIVE) }.getOrDefault(emptyList()) }
-    }
-    val list = cats
-    val cat = list?.getOrNull(catIdx)
-    LaunchedEffect(cat) {
-        val c = cat ?: return@LaunchedEffect
-        chans = null
-        val r = withContext(Dispatchers.IO) { runCatching { x.items(Kind.LIVE, c.id) }.getOrDefault(emptyList()) }
+        val r = withContext(Dispatchers.IO) { runCatching { x.allLive() }.getOrDefault(emptyList()) }
         chans = r
         if (current == null) current = r.firstOrNull()
     }
+    val curId = current?.id
+    LaunchedEffect(curId) {
+        epg = null
+        val id = curId ?: return@LaunchedEffect
+        epg = withContext(Dispatchers.IO) { runCatching { x.shortEpg(id) }.getOrNull() }
+    }
+    val list = chans
     if (list == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
         return
@@ -208,9 +209,13 @@ private fun TvTab(x: Xtream, wide: Boolean, tick: Int, play: PlayFn) {
         return
     }
     val cur = current
-    val goFull: (Item) -> Unit = { ch ->
+    val openLive: (Item) -> Unit = { ch ->
         full = true
-        play(ch.name, ch.image, x.streamUrl(ch), false)
+        ctx.startActivity(
+            Intent(ctx, LiveActivity::class.java)
+                .putExtra("host", acc.host).putExtra("user", acc.user).putExtra("pass", acc.pass)
+                .putExtra("cat", ch.cat).putExtra("id", ch.id)
+        )
     }
 
     val previewArea: @Composable ColumnScope.(Boolean) -> Unit = { w ->
@@ -221,13 +226,26 @@ private fun TvTab(x: Xtream, wide: Boolean, tick: Int, play: PlayFn) {
         ) {
             LivePreview(cur?.let { x.streamUrl(it) }, !full, Modifier.fillMaxSize())
             if (cur != null) {
-                GlassButton("⛶  Tela cheia", Modifier.align(Alignment.BottomEnd).padding(14.dp)) { goFull(cur) }
+                GlassButton("⛶  Tela cheia", Modifier.align(Alignment.BottomEnd).padding(14.dp)) { openLive(cur) }
             }
         }
-        Text(
-            cur?.name ?: "", color = Color.White, fontSize = if (w) 24.sp else 18.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp)
-        )
+        val e = epg
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                cur?.name ?: "", color = Color.White, fontSize = if (w) 24.sp else 18.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+            )
+            if (e != null) {
+                Text(
+                    e, color = Muted, fontSize = if (w) 16.sp else 13.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
     val channelPanel: @Composable (Modifier) -> Unit = { m ->
@@ -236,27 +254,15 @@ private fun TvTab(x: Xtream, wide: Boolean, tick: Int, play: PlayFn) {
                 "Lista de Canais", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ArrowBtn("‹") { catIdx = if (catIdx > 0) catIdx - 1 else list.size - 1 }
-                Text(
-                    cat?.name ?: "", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                ArrowBtn("›") { catIdx = (catIdx + 1) % list.size }
-            }
-            val cl = chans
-            if (cl == null) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(cl) { i, ch ->
-                        ChannelRow(i + 1, ch, ch.id == cur?.id) { if (ch.id == cur?.id) goFull(ch) else current = ch }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(list) { i, ch ->
+                    LiveChannelRow(if (ch.num > 0) ch.num else i + 1, ch, ch.id == cur?.id) {
+                        if (ch.id == cur?.id) openLive(ch) else current = ch
                     }
                 }
             }
             Text(
-                "Toque no canal tocando para tela cheia", color = Muted, fontSize = 12.sp,
+                "OK no canal tocando abre a tela cheia", color = Muted, fontSize = 12.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
         }
@@ -278,57 +284,6 @@ private fun TvTab(x: Xtream, wide: Boolean, tick: Int, play: PlayFn) {
             previewArea(false)
             channelPanel(Modifier.fillMaxWidth().weight(1f))
         }
-    }
-}
-
-@Composable
-private fun ArrowBtn(text: String, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val f by src.collectIsFocusedAsState()
-    Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(50))
-            .background(if (f) Accent else Color.White.copy(alpha = 0.10f))
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Text(text, color = if (f) Bg else Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
-}
-
-@Composable
-private fun ChannelRow(n: Int, ch: Item, playing: Boolean, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val f by src.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape)
-            .background(
-                when {
-                    f -> Color.White.copy(alpha = 0.18f)
-                    playing -> Accent.copy(alpha = 0.16f)
-                    else -> Color.Transparent
-                }
-            )
-            .then(if (f) Modifier.border(2.dp, Accent, shape) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            Modifier.size(58.dp, 34.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (ch.image.isNotBlank()) {
-                AsyncImage(
-                    model = ch.image, contentDescription = null, contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(3.dp)
-                )
-            }
-        }
-        Text(
-            if (playing) "▶" else n.toString(), color = if (playing) Accent else Muted,
-            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(32.dp)
-        )
-        Text(ch.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

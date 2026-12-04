@@ -24,7 +24,10 @@ object Config {
 data class Account(val host: String, val user: String, val pass: String, val name: String, val expire: String)
 data class Category(val id: String, val name: String)
 enum class Kind { LIVE, MOVIE, SERIES }
-data class Item(val id: String, val name: String, val image: String, val kind: Kind, val ext: String = "ts")
+data class Item(
+    val id: String, val name: String, val image: String, val kind: Kind,
+    val ext: String = "ts", val num: Int = 0, val cat: String = ""
+)
 data class Episode(val id: String, val title: String, val ext: String, val image: String)
 
 object Net {
@@ -138,6 +141,11 @@ class Xtream(private val a: Account) {
         }
     }
 
+    private fun liveItem(o: JSONObject) = Item(
+        o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"), Kind.LIVE,
+        "ts", o.optInt("num"), o.optString("category_id")
+    )
+
     fun items(kind: Kind, categoryId: String): List<Item> {
         val action = when (kind) {
             Kind.LIVE -> "get_live_streams"
@@ -148,12 +156,32 @@ class Xtream(private val a: Account) {
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             when (kind) {
-                Kind.LIVE -> Item(o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"), kind, "ts")
+                Kind.LIVE -> liveItem(o)
                 Kind.MOVIE -> Item(o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"), kind,
-                    o.optString("container_extension").ifBlank { "mp4" })
-                Kind.SERIES -> Item(o.optString("series_id"), o.optString("name"), o.optString("cover"), kind)
+                    o.optString("container_extension").ifBlank { "mp4" }, 0, o.optString("category_id"))
+                Kind.SERIES -> Item(o.optString("series_id"), o.optString("name"), o.optString("cover"), kind,
+                    "ts", 0, o.optString("category_id"))
             }
         }
+    }
+
+    /** Todos os canais ao vivo (para a lista da tela inicial). */
+    fun allLive(): List<Item> {
+        val arr = JSONArray(api("get_live_streams"))
+        return (0 until arr.length()).map { liveItem(arr.getJSONObject(it)) }
+    }
+
+    /** Programa atual do canal, ex.: "20:00 - 21:00  Jornal". null se o servidor não tiver guia. */
+    fun shortEpg(streamId: String): String? {
+        val o = JSONObject(api("get_short_epg", "&stream_id=" + enc(streamId) + "&limit=1"))
+        val a = o.optJSONArray("epg_listings") ?: return null
+        if (a.length() == 0) return null
+        val e = a.getJSONObject(0)
+        val raw = e.optString("title")
+        val title = runCatching { String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault(raw)
+        val ini = e.optString("start").let { if (it.length >= 16) it.substring(11, 16) else "" }
+        val fim = e.optString("end").let { if (it.length >= 16) it.substring(11, 16) else "" }
+        return if (ini.isNotEmpty()) "$ini - $fim  $title" else title
     }
 
     fun episodes(seriesId: String): Map<String, List<Episode>> {
