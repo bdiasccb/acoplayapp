@@ -1,7 +1,6 @@
 package com.acoplay.app
 
 import android.content.Intent
-import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,93 +35,53 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.net.URLEncoder
 import java.text.Normalizer
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /** Um jogo do dia. item = canal que transmite (null se não achou o canal na lista). */
 data class Jogo(val ts: Long, val hora: String, val titulo: String, val sub: String, val canalNome: String, val item: Item?)
 
-private val SPORT_RX = Regex(
-    "esporte|sport|futebol|premiere|espn|combate|dazn|ufc|nba|brasileir|libertadores|champions|copa|goat|caz[eé]",
-    RegexOption.IGNORE_CASE
-)
-private val MATCH_RX = Regex("\\s(x|vs\\.?|×)\\s", RegexOption.IGNORE_CASE)
-
 private fun norm(s: String): String =
     Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
         .lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
 
-private fun hhmm(ts: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts * 1000))
-
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-/** Jogos do guia (EPG) de um canal de esporte, entre from e to (segundos). */
-private fun epgJogos(acc: Account, ch: Item, from: Long, to: Long): List<Jogo> {
-    val url = "${acc.host}/player_api.php?username=${enc(acc.user)}&password=${enc(acc.pass)}" +
-        "&action=get_short_epg&stream_id=${enc(ch.id)}&limit=8"
-    val a = JSONObject(Net.get(url)).optJSONArray("epg_listings") ?: return emptyList()
-    val out = mutableListOf<Jogo>()
-    for (i in 0 until a.length()) {
-        val e = a.getJSONObject(i)
-        val raw = e.optString("title")
-        val t = runCatching { String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault(raw).trim()
-        val ts = e.optString("start_timestamp").toLongOrNull() ?: continue
-        if (ts < from || ts > to || !MATCH_RX.containsMatchIn(" $t ")) continue
-        out += Jogo(ts, hhmm(ts), t, "", ch.name, ch)
+/**
+ * Jogos de hoje: o painel lê o guia EPG (XMLTV) do servidor e manda a lista pronta.
+ * Aqui só ligamos cada jogo ao canal da lista, pelo código do EPG (ou pelo nome do canal).
+ */
+fun loadJogos(acc: Account): List<Jogo> {
+    // Canais da lista, com o código do EPG de cada um
+    val arr = JSONArray(Net.get("${acc.host}/player_api.php?username=${enc(acc.user)}&password=${enc(acc.pass)}&action=get_live_streams"))
+    val all = ArrayList<Item>()
+    val porEpg = HashMap<String, Item>()
+    for (i in 0 until arr.length()) {
+        val o = arr.getJSONObject(i)
+        val it = Item(
+            o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"), Kind.LIVE,
+            "ts", o.optInt("num"), o.optString("category_id")
+        )
+        all += it
+        val epg = o.optString("epg_channel_id").trim().lowercase(Locale.ROOT)
+        if (epg.isNotEmpty() && epg != "null" && !porEpg.containsKey(epg)) porEpg[epg] = it
     }
-    return out
-}
 
-/** Junta os jogos do painel com os encontrados no EPG dos canais de esporte. */
-suspend fun loadJogos(acc: Account, x: Xtream): List<Jogo> = coroutineScope {
-    val all = runCatching { x.allLive() }.getOrDefault(emptyList())
-
-    // 1) Jogos cadastrados no painel
-    val manual = runCatching {
-        val a = JSONArray(Net.get(Config.PANEL + "jogos_r.php"))
-        (0 until a.length()).map { i ->
-            val o = a.getJSONObject(i)
-            val canal = o.optString("canal")
-            val n = norm(canal)
-            val item = if (n.isEmpty()) null
-            else all.firstOrNull { norm(it.name) == n } ?: all.firstOrNull { norm(it.name).contains(n) }
-            Jogo(
-                o.optLong("ts"), o.optString("hora"),
-                o.optString("casa") + " x " + o.optString("fora"), o.optString("campeonato"), canal, item
-            )
-        }
-    }.getOrDefault(emptyList())
-
-    // 2) Jogos no guia dos canais de esporte (de 3h atrás até o fim do dia)
-    val now = System.currentTimeMillis() / 1000
-    val end = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
-    }.timeInMillis / 1000
-    val sportCats = runCatching { x.categories(Kind.LIVE) }.getOrDefault(emptyList())
-        .filter { SPORT_RX.containsMatchIn(it.name) }.map { it.id }.toSet()
-    val sportChans = all.filter { it.cat in sportCats || SPORT_RX.containsMatchIn(it.name) }.take(80)
-    val sem = Semaphore(8)
-    val auto = sportChans.map { ch ->
-        async(Dispatchers.IO) {
-            sem.withPermit { runCatching { epgJogos(acc, ch, now - 3 * 3600, end) }.getOrDefault(emptyList()) }
-        }
-    }.awaitAll().flatten()
-
-    // Painel primeiro; tira repetidos (mesmo jogo em vários canais fica só uma vez)
+    val a = JSONArray(Net.get(Config.PANEL + "jogos_r.php"))
+    val lista = (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        val canal = o.optString("canal")
+        val n = norm(canal)
+        val item = porEpg[o.optString("epg").trim().lowercase(Locale.ROOT)]
+            ?: (if (n.isEmpty()) null else all.firstOrNull { norm(it.name) == n } ?: all.firstOrNull { norm(it.name).contains(n) })
+        Jogo(o.optLong("ts"), o.optString("hora"), o.optString("titulo"), o.optString("campeonato"), canal, item)
+    }
+    // Mesmo jogo em vários canais: fica uma vez só (dando preferência ao que achou o canal)
     val seen = HashSet<String>()
-    (manual + auto).filter { seen.add(norm(it.titulo)) }.sortedBy { it.ts }
+    return lista.sortedBy { if (it.item != null) 0 else 1 }.filter { seen.add(norm(it.titulo)) }.sortedBy { it.ts }
 }
 
 @Composable
@@ -130,7 +89,7 @@ fun JogosTab(x: Xtream, acc: Account, wide: Boolean) {
     val ctx = LocalContext.current
     var jogos by remember { mutableStateOf<List<Jogo>?>(null) }
     LaunchedEffect(Unit) {
-        jogos = withContext(Dispatchers.IO) { runCatching { loadJogos(acc, x) }.getOrDefault(emptyList()) }
+        jogos = withContext(Dispatchers.IO) { runCatching { loadJogos(acc) }.getOrDefault(emptyList()) }
     }
     val list = jogos
     if (list == null) {
@@ -209,7 +168,7 @@ private fun JogoCard(j: Jogo, live: Boolean, wide: Boolean, onClick: () -> Unit)
                 }
                 if (wide) {
                     Text(
-                        if (ch != null) ch.name else "Canal não encontrado", color = if (ch != null) Color.White else Muted,
+                        ch?.name ?: j.canalNome.ifBlank { "Canal não encontrado" }, color = if (ch != null) Color.White else Muted,
                         fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(170.dp)
                     )
                 }
