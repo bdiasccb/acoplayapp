@@ -1,0 +1,217 @@
+package com.acoplay.app
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.provider.Settings
+import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/* ===== Configuração: troque aqui se mudar o endereço do painel ===== */
+object Config {
+    const val PANEL = "https://acoplay.com.br/newibo/api/"
+    // Link do QR Code da tela de entrada. O MAC do aparelho vai no final.
+    const val QR_URL = "https://acoplay.com.br/newibo/api/pagamento.php?mac="
+}
+
+data class Account(val host: String, val user: String, val pass: String, val name: String, val expire: String)
+data class Category(val id: String, val name: String)
+enum class Kind { LIVE, MOVIE, SERIES }
+data class Item(val id: String, val name: String, val image: String, val kind: Kind, val ext: String = "ts")
+data class Episode(val id: String, val title: String, val ext: String, val image: String)
+
+object Net {
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    fun get(url: String): String {
+        val req = Request.Builder().url(url).header("User-Agent", "AcoPlay").build()
+        return http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw Exception("Erro ${r.code}")
+            r.body?.string() ?: ""
+        }
+    }
+
+    fun postJson(url: String, json: String): String {
+        val body = json.toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url(url).post(body).header("User-Agent", "AcoPlay").build()
+        return http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw Exception("Erro ${r.code}")
+            r.body?.string() ?: ""
+        }
+    }
+}
+
+private fun b64(s: String) = Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+object Panel {
+    @SuppressLint("HardwareIds")
+    fun deviceId(ctx: Context): String =
+        Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "0"
+
+    fun mac(ctx: Context): String {
+        var m = deviceId(ctx).filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+        m = if (m.length < 12) m.padEnd(12, '0') else m.substring(0, 12)
+        return m.uppercase().chunked(2).joinToString(":")
+    }
+
+    fun logoUrl(ctx: Context) = Config.PANEL + "logo_r.php?mac=" + deviceId(ctx)
+    fun bgUrl(ctx: Context) = Config.PANEL + "bg_r.php?mac=" + deviceId(ctx)
+    fun qrText(ctx: Context) = Config.QR_URL + mac(ctx)
+
+    fun loadAccount(ctx: Context): Account? {
+        val inner = JSONObject()
+            .put("app_device_id", b64(deviceId(ctx)))
+            .put("app_type", "android")
+            .put("version", "4.0")
+            .put("is_paid", false)
+        val body = JSONObject().put("data", b64(inner.toString()) + "aa").toString()
+        val resp = Net.postJson(Config.PANEL + "getappuser.php", body)
+        val data = JSONObject(resp).getString("data")
+        val txt = String(Base64.decode(data.dropLast(2), Base64.DEFAULT), Charsets.UTF_8).trim()
+        if (txt == "invalid" || !txt.startsWith("{")) return null
+        val api = JSONObject(txt)
+        val urls = api.optJSONArray("urls") ?: return null
+        for (i in 0 until urls.length()) {
+            val u = urls.optJSONObject(i) ?: continue
+            val full = u.optString("url")
+            val user = u.optString("username")
+            val pass = u.optString("password")
+            if (full.isBlank() || full == "null" || user.isBlank() || user == "null") continue
+            val host = full.substringBefore("/get.php").trimEnd('/')
+            return Account(host, user, pass, u.optString("name"), api.optString("expire_date"))
+        }
+        return null
+    }
+
+    fun login(ctx: Context, user: String, pass: String): String? {
+        val body = JSONObject()
+            .put("mac", deviceId(ctx))
+            .put("username", user.trim())
+            .put("password", pass.trim())
+            .toString()
+        val r = JSONObject(Net.postJson(Config.PANEL + "login_r.php", body))
+        return if (r.optBoolean("ok")) null else r.optString("erro", "Não foi possível entrar.")
+    }
+
+    fun banners(ctx: Context): List<String> = try {
+        val a = JSONObject(Net.get(Config.PANEL + "banners_r.php?mac=" + deviceId(ctx))).optJSONArray("banners")
+        if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+    } catch (e: Exception) {
+        emptyList()
+    }
+}
+
+class Xtream(private val a: Account) {
+    private fun api(action: String, extra: String = ""): String =
+        Net.get("${a.host}/player_api.php?username=${enc(a.user)}&password=${enc(a.pass)}&action=$action$extra")
+
+    fun categories(kind: Kind): List<Category> {
+        val action = when (kind) {
+            Kind.LIVE -> "get_live_categories"
+            Kind.MOVIE -> "get_vod_categories"
+            Kind.SERIES -> "get_series_categories"
+        }
+        val arr = JSONArray(api(action))
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            Category(o.optString("category_id"), o.optString("category_name"))
+        }
+    }
+
+    fun items(kind: Kind, categoryId: String): List<Item> {
+        val action = when (kind) {
+            Kind.LIVE -> "get_live_streams"
+            Kind.MOVIE -> "get_vod_streams"
+            Kind.SERIES -> "get_series"
+        }
+        val arr = JSONArray(api(action, "&category_id=" + enc(categoryId)))
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            when (kind) {
+                Kind.LIVE -> Item(o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"), kind, "ts")
+                Kind.MOVIE -> Item(o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"), kind,
+                    o.optString("container_extension").ifBlank { "mp4" })
+                Kind.SERIES -> Item(o.optString("series_id"), o.optString("name"), o.optString("cover"), kind)
+            }
+        }
+    }
+
+    fun episodes(seriesId: String): Map<String, List<Episode>> {
+        val o = JSONObject(api("get_series_info", "&series_id=" + enc(seriesId)))
+        val eps = o.optJSONObject("episodes") ?: return emptyMap()
+        val out = linkedMapOf<String, List<Episode>>()
+        for (season in eps.keys()) {
+            val arr = eps.optJSONArray(season) ?: continue
+            out[season] = (0 until arr.length()).map {
+                val e = arr.getJSONObject(it)
+                Episode(
+                    e.optString("id"),
+                    e.optString("title"),
+                    e.optString("container_extension").ifBlank { "mp4" },
+                    e.optJSONObject("info")?.optString("movie_image") ?: ""
+                )
+            }
+        }
+        return out
+    }
+
+    fun streamUrl(item: Item): String = when (item.kind) {
+        Kind.LIVE -> "${a.host}/live/${a.user}/${a.pass}/${item.id}.ts"
+        Kind.MOVIE -> "${a.host}/movie/${a.user}/${a.pass}/${item.id}.${item.ext}"
+        Kind.SERIES -> ""
+    }
+
+    fun episodeUrl(e: Episode) = "${a.host}/series/${a.user}/${a.pass}/${e.id}.${e.ext}"
+}
+
+object History {
+    data class Entry(val name: String, val image: String, val url: String, val pos: Long, val dur: Long) {
+        val progress: Float get() = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("aco", Context.MODE_PRIVATE)
+
+    fun load(c: Context): List<Entry> = try {
+        val a = JSONArray(prefs(c).getString("hist", "[]"))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            Entry(o.optString("n"), o.optString("i"), o.optString("u"), o.optLong("p"), o.optLong("d"))
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun save(c: Context, list: List<Entry>) {
+        val a = JSONArray()
+        list.take(15).forEach {
+            a.put(JSONObject().put("n", it.name).put("i", it.image).put("u", it.url).put("p", it.pos).put("d", it.dur))
+        }
+        prefs(c).edit().putString("hist", a.toString()).apply()
+    }
+
+    fun add(c: Context, name: String, image: String, url: String) {
+        val old = load(c)
+        val prev = old.firstOrNull { it.url == url }
+        save(c, listOf(prev?.copy(name = name, image = image) ?: Entry(name, image, url, 0, 0)) + old.filter { it.url != url })
+    }
+
+    fun savePos(c: Context, url: String, pos: Long, dur: Long) {
+        if (dur <= 0) return
+        save(c, load(c).map { if (it.url == url) it.copy(pos = pos, dur = dur) else it })
+    }
+
+    fun position(c: Context, url: String): Long {
+        val e = load(c).firstOrNull { it.url == url } ?: return 0
+        return if (e.dur > 0 && e.pos < e.dur * 0.95) e.pos else 0
+    }
+}
