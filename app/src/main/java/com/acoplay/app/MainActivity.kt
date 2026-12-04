@@ -109,7 +109,10 @@ fun AcoApp(tick: Int, play: PlayFn) {
     LaunchedEffect(reload) {
         screen = Screen.Loading
         screen = try {
-            val acc = withContext(Dispatchers.IO) { Panel.loadAccount(ctx) }
+            val acc = withContext(Dispatchers.IO) {
+                // Só chama o getappuser (que pode gerar teste) se o aparelho já tem lista.
+                if (Panel.hasList(ctx) == false) null else Panel.loadAccount(ctx)
+            }
             if (acc != null) Screen.Main(acc) else Screen.Login
         } catch (e: Exception) {
             Screen.Error(e.message ?: "Sem conexão")
@@ -477,6 +480,7 @@ private fun SeriesScreen(x: Xtream, s: Item, play: PlayFn) {
 private fun LoginScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -490,68 +494,77 @@ private fun LoginScreen(onDone: () -> Unit) {
         focusedLabelColor = Accent, unfocusedLabelColor = Muted, cursorColor = Accent
     )
 
+    // Botão Prosseguir: pede ao painel (ChatBot) para gerar o teste neste MAC.
+    val prosseguir: () -> Unit = {
+        if (!busy) scope.launch {
+            busy = true
+            msg = null
+            val acc = withContext(Dispatchers.IO) { runCatching { Panel.loadAccount(ctx) }.getOrNull() }
+            busy = false
+            if (acc != null) onDone() else msg = "Não foi possível liberar o teste agora. Fale com sua revenda."
+        }
+    }
+    val entrar: () -> Unit = {
+        if (!busy) scope.launch {
+            busy = true
+            msg = null
+            val err = withContext(Dispatchers.IO) {
+                runCatching { Panel.login(ctx, user, pass) }.getOrElse { "Sem conexão com o servidor." }
+            }
+            busy = false
+            if (err == null) onDone() else msg = err
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val wide = maxWidth > 700.dp
-
-        val qrPart: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Image(
-                    qr, contentDescription = "QR Code",
-                    modifier = Modifier.size(if (wide) 200.dp else 170.dp).clip(RoundedCornerShape(24.dp)).background(Color.White)
-                )
-                Text("Ative pelo celular", color = Color.White, fontSize = if (wide) 30.sp else 24.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Aponte a câmera para o código para ativar ou renovar este aparelho.", color = Muted, fontSize = 15.sp)
-                Column(Modifier.glass(RoundedCornerShape(16.dp), 0.10f).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Text("MAC deste aparelho", color = Muted, fontSize = 12.sp)
-                    Text(mac, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        val formPart: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Ou use usuário e senha", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = user, onValueChange = { user = it }, label = { Text("Usuário") }, singleLine = true,
-                    shape = RoundedCornerShape(18.dp), colors = fieldColors, modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = pass, onValueChange = { pass = it }, label = { Text("Senha") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = RoundedCornerShape(18.dp), colors = fieldColors, modifier = Modifier.fillMaxWidth()
-                )
-                msg?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
-                GlowButton(if (busy) "Entrando..." else "Entrar", Modifier.fillMaxWidth()) {
-                    if (busy) return@GlowButton
-                    scope.launch {
-                        busy = true
-                        msg = null
-                        val err = withContext(Dispatchers.IO) {
-                            runCatching { Panel.login(ctx, user, pass) }.getOrElse { "Sem conexão com o servidor." }
-                        }
-                        busy = false
-                        if (err == null) onDone() else msg = err
-                    }
-                }
-                GlassButton("Já ativei, entrar", Modifier.fillMaxWidth(), onClick = onDone)
-            }
-        }
-
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            val card = Modifier.widthIn(max = 1000.dp).fillMaxWidth().glass(RoundedCornerShape(36.dp), 0.08f)
-            if (wide) {
-                Row(card.padding(44.dp), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1.2f)) { qrPart() }
-                    Box(Modifier.weight(1f)) { formPart() }
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().glass(RoundedCornerShape(36.dp), 0.08f)
+                    .padding(if (wide) 40.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Text("Bem-vindo à AcoPlay", color = Color.White, fontSize = if (wide) 32.sp else 26.sp, fontWeight = FontWeight.ExtraBold)
+                Row(
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(50), 0.06f).padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    PillButton("Teste grátis", tab == 0, Modifier.weight(1f)) { tab = 0; msg = null }
+                    PillButton("Usuário e senha", tab == 1, Modifier.weight(1f)) { tab = 1; msg = null }
                 }
-            } else {
-                Column(card.padding(24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                    qrPart()
-                    formPart()
+
+                if (tab == 0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            qr, contentDescription = "QR Code",
+                            modifier = Modifier.size(if (wide) 150.dp else 120.dp).clip(RoundedCornerShape(20.dp)).background(Color.White)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("MAC deste aparelho", color = Muted, fontSize = 13.sp)
+                            Text(mac, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Toque em Prosseguir para liberar seu teste.", color = Muted, fontSize = 14.sp)
+                        }
+                    }
+                    if (busy) Text("Gerando seu teste... pode levar até 1 minuto.", color = Accent, fontSize = 14.sp)
+                    msg?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
+                    GlowButton(if (busy) "Aguarde..." else "Prosseguir", Modifier.fillMaxWidth(), onClick = prosseguir)
+                } else {
+                    OutlinedTextField(
+                        value = user, onValueChange = { user = it }, label = { Text("Usuário") }, singleLine = true,
+                        shape = RoundedCornerShape(18.dp), colors = fieldColors, modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pass, onValueChange = { pass = it }, label = { Text("Senha") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(18.dp), colors = fieldColors, modifier = Modifier.fillMaxWidth()
+                    )
+                    msg?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
+                    GlowButton(if (busy) "Entrando..." else "Entrar", Modifier.fillMaxWidth(), onClick = entrar)
                 }
             }
         }

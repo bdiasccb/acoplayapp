@@ -30,7 +30,7 @@ data class Episode(val id: String, val title: String, val ext: String, val image
 object Net {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
     fun get(url: String): String {
@@ -69,6 +69,14 @@ object Panel {
     fun bgUrl(ctx: Context) = Config.PANEL + "bg_r.php?mac=" + deviceId(ctx)
     fun qrText(ctx: Context) = Config.QR_URL + mac(ctx)
 
+    /** Só pergunta se o aparelho já tem lista (não cria teste). null = não deu para saber. */
+    fun hasList(ctx: Context): Boolean? = try {
+        JSONObject(Net.get(Config.PANEL + "status_r.php?mac=" + deviceId(ctx))).getBoolean("lista")
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Pergunta ao painel qual lista este aparelho tem (no modo teste, o ChatBot gera o teste). */
     fun loadAccount(ctx: Context): Account? {
         val inner = JSONObject()
             .put("app_device_id", b64(deviceId(ctx)))
@@ -94,6 +102,7 @@ object Panel {
         return null
     }
 
+    /** Entrar com usuário e senha. Devolve null se deu certo, ou a mensagem de erro. */
     fun login(ctx: Context, user: String, pass: String): String? {
         val body = JSONObject()
             .put("mac", deviceId(ctx))
