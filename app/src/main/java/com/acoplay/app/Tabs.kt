@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,8 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
@@ -65,9 +66,11 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val TABS = listOf("TV", "JOGOS", "DESTAQUES", "FILMES", "SÉRIES", "KIDS")
 private val KIDS_RX = Regex("kid|infantil|desenho|anima|crian|cartoon|disney|nick|baby|junior|pixar", RegexOption.IGNORE_CASE)
@@ -82,27 +85,29 @@ fun MainScreen(x: Xtream, acc: Account, tick: Int, play: PlayFn) {
         if (item.kind == Kind.SERIES) series = item
         else play(item.name, item.image, x.streamUrl(item), item.kind == Kind.MOVIE)
     }
-    val s = series
-    if (s != null) {
-        BackHandler { series = null }
-        SeriesScreen(x, s, play)
-        return
-    }
-    BackHandler(enabled = tab != 0) { tab = 0 }
+    BackHandler(enabled = series == null && tab != 0) { tab = 0 }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 700.dp
-        Column(Modifier.fillMaxSize()) {
-            TopBar(wide, acc)
-            TabBar(wide, tab) { tab = it }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    0 -> TvTab(x, acc, wide, tick)
-                    1 -> JogosTab(x, acc, wide)
-                    2 -> HomeTab(x, wide, tick, open, play) { tab = 3 }
-                    3 -> BrowseTab("filmes", x, wide, open) { x.categories(Kind.MOVIE).map { CatEntry(Kind.MOVIE, it, it.name) } }
-                    4 -> BrowseTab("series", x, wide, open) { x.categories(Kind.SERIES).map { CatEntry(Kind.SERIES, it, it.name) } }
-                    else -> BrowseTab("kids", x, wide, open) { kidsCategories(x) }
+    AuroraBackground {
+        val s = series
+        if (s != null) {
+            BackHandler { series = null }
+            SeriesScreen(x, s, play)
+        } else {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wide = maxWidth > 700.dp
+                Column(Modifier.fillMaxSize()) {
+                    TopBar(wide, acc)
+                    TabBar(wide, tab) { tab = it }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (tab) {
+                            0 -> TvTab(x, acc, wide, tick)
+                            1 -> JogosTab(x, acc, wide)
+                            2 -> HomeTab(x, wide, tick, open, play) { tab = 3 }
+                            3 -> BrowseTab("filmes", x, wide, open) { x.categories(Kind.MOVIE).map { CatEntry(Kind.MOVIE, it, it.name) } }
+                            4 -> BrowseTab("series", x, wide, open) { x.categories(Kind.SERIES).map { CatEntry(Kind.SERIES, it, it.name) } }
+                            else -> BrowseTab("kids", x, wide, open) { kidsCategories(x) }
+                        }
+                    }
                 }
             }
         }
@@ -123,34 +128,42 @@ private fun fmtDate(d: String): String = d.split("-").let { if (it.size == 3) "$
 
 @Composable
 private fun TopBar(wide: Boolean, acc: Account) {
-    val ctx = LocalContext.current
+    val hoje = remember { SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(Date()).replaceFirstChar { it.uppercase() } }
     Row(
-        Modifier.fillMaxWidth().padding(start = pad(wide), end = pad(wide), top = if (wide) 18.dp else 12.dp),
+        Modifier.fillMaxWidth().padding(start = pad(wide), end = pad(wide), top = if (wide) 20.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.glass(RoundedCornerShape(16.dp), 0.08f).padding(horizontal = 14.dp, vertical = 8.dp)) {
-            AsyncImage(
-                model = Panel.logoUrl(ctx), contentDescription = "AcoPlay", contentScale = ContentScale.Fit,
-                modifier = Modifier.height(if (wide) 34.dp else 28.dp).widthIn(max = 130.dp)
-            )
-        }
+        BrandLogo(Modifier.height(if (wide) 54.dp else 36.dp).widthIn(max = if (wide) 200.dp else 130.dp))
         Spacer(Modifier.weight(1f))
-        if (acc.expire.isNotBlank()) Text("Ativo até " + fmtDate(acc.expire), color = Muted, fontSize = 13.sp)
+        if (acc.expire.isNotBlank()) {
+            Row(
+                Modifier.panel(RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF4ADE80)))
+                Text("Ativo até " + fmtDate(acc.expire), color = Color.White, fontSize = if (wide) 14.sp else 12.sp)
+            }
+        }
         if (wide) {
-            Spacer(Modifier.width(22.dp))
-            Text(clockText(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(24.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(clockText(), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(hoje, color = Muted, fontSize = 13.sp)
+            }
         }
     }
 }
 
 @Composable
 private fun TabBar(wide: Boolean, tab: Int, onTab: (Int) -> Unit) {
-    LazyRow(
-        Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = if (wide) 110.dp else 10.dp, vertical = if (wide) 12.dp else 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (wide) 30.dp else 4.dp)
-    ) {
-        itemsIndexed(TABS) { i, t -> TabText(t, i == tab, wide) { onTab(i) } }
+    Box(Modifier.fillMaxWidth().padding(vertical = if (wide) 14.dp else 8.dp), contentAlignment = Alignment.Center) {
+        LazyRow(
+            Modifier.panel(RoundedCornerShape(50)).padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 2.dp)
+        ) {
+            itemsIndexed(TABS) { i, t -> TabText(t, i == tab, wide) { onTab(i) } }
+        }
     }
 }
 
@@ -158,24 +171,28 @@ private fun TabBar(wide: Boolean, tab: Int, onTab: (Int) -> Unit) {
 private fun TabText(text: String, selected: Boolean, wide: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val f by src.collectIsFocusedAsState()
-    val label: AnnotatedString = if (text == "KIDS") buildAnnotatedString {
+    val shape = RoundedCornerShape(50)
+    val label: AnnotatedString = if (text == "KIDS" && !selected) buildAnnotatedString {
         val cs = listOf(Color(0xFFFF5DA2), Color(0xFFFFC93C), Accent, Color(0xFF7BE36B))
         text.forEachIndexed { i, ch -> withStyle(SpanStyle(color = cs[i % cs.size])) { append(ch) } }
     } else AnnotatedString(text)
-    Column(
-        Modifier.clip(RoundedCornerShape(12.dp))
-            .background(if (f) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+    Box(
+        Modifier.clip(shape)
+            .then(
+                when {
+                    selected -> Modifier.background(BrandBrush)
+                    f -> Modifier.background(Color.White.copy(alpha = 0.14f))
+                    else -> Modifier
+                }
+            )
+            .then(if (f) Modifier.border(2.dp, Color.White, shape) else Modifier)
             .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = if (wide) 26.dp else 12.dp, vertical = if (wide) 10.dp else 7.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
-            label, color = if (selected) Accent else Color.White.copy(alpha = 0.85f),
-            fontSize = if (wide) 24.sp else 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-        )
-        Box(
-            Modifier.padding(top = 4.dp).width(if (selected) 28.dp else 0.dp).height(3.dp)
-                .clip(RoundedCornerShape(50)).background(Accent)
+            label, color = if (selected) Bg else Color.White.copy(alpha = 0.88f),
+            fontSize = if (wide) 20.sp else 14.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
         )
     }
 }
@@ -218,43 +235,48 @@ private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
                 .putExtra("cat", ch.cat).putExtra("id", ch.id)
         )
     }
+    val shape = RoundedCornerShape(24.dp)
 
     val previewArea: @Composable ColumnScope.(Boolean) -> Unit = { w ->
         Box(
             (if (w) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                .clip(RoundedCornerShape(20.dp)).background(Color.Black)
-                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
+                .clip(shape).background(Color.Black)
+                .border(2.dp, Brush.linearGradient(listOf(Accent, Blue.copy(alpha = 0.6f), Accent2)), shape)
         ) {
             LivePreview(cur?.let { x.streamUrl(it) }, !full, Modifier.fillMaxSize())
             if (cur != null) {
-                GlassButton("⛶  Tela cheia", Modifier.align(Alignment.BottomEnd).padding(14.dp)) { openLive(cur) }
+                GlassButton("⛶  Tela cheia", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { openLive(cur) }
             }
         }
         val e = epg
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = if (w) 14.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                cur?.name ?: "", color = Color.White, fontSize = if (w) 24.sp else 18.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-            )
-            if (e != null) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    e, color = Muted, fontSize = if (w) 16.sp else 13.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    cur?.name ?: "", color = Color.White, fontSize = if (w) 22.sp else 17.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    e ?: "Sem informação de programação", color = Muted, fontSize = if (w) 15.sp else 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+            Text(
+                "AO VIVO", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)).padding(horizontal = 10.dp, vertical = 4.dp)
+            )
         }
     }
 
     val channelPanel: @Composable (Modifier) -> Unit = { m ->
-        Column(m.glass(RoundedCornerShape(22.dp), 0.07f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Lista de Canais", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-            )
+        Column(m.panel(shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Lista de Canais", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${list.size} canais", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(list) { i, ch ->
                     LiveChannelRow(if (ch.num > 0) ch.num else i + 1, ch, ch.id == cur?.id) {
@@ -271,11 +293,11 @@ private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
 
     if (wide) {
         Row(
-            Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+            Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, bottom = 26.dp),
+            horizontalArrangement = Arrangement.spacedBy(26.dp)
         ) {
-            channelPanel(Modifier.width(390.dp).fillMaxHeight())
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) { previewArea(true) }
+            channelPanel(Modifier.width(400.dp).fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) { previewArea(true) }
         }
     } else {
         Column(
@@ -361,14 +383,16 @@ private fun BrowseTab(key: String, x: Xtream, wide: Boolean, open: (Item) -> Uni
 
     if (wide) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(
-                Modifier.width(300.dp).fillMaxHeight().padding(start = 40.dp, bottom = 24.dp)
-                    .glass(RoundedCornerShape(22.dp), 0.07f),
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Column(
+                Modifier.width(310.dp).fillMaxHeight().padding(start = 40.dp, bottom = 26.dp)
+                    .panel(RoundedCornerShape(24.dp)).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(catList) { c ->
-                    PillButton(c.label, c == sel, Modifier.fillMaxWidth()) { sel = c }
+                Text("Categorias", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(catList) { c ->
+                        PillButton(c.label, c == sel, Modifier.fillMaxWidth()) { sel = c }
+                    }
                 }
             }
             ItemGrid(items, kind, true, open, Modifier.weight(1f))
@@ -380,7 +404,7 @@ private fun BrowseTab(key: String, x: Xtream, wide: Boolean, open: (Item) -> Uni
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(catList) { c ->
-                    PillButton(c.label, c == sel, Modifier.glass(RoundedCornerShape(50), 0.06f)) { sel = c }
+                    PillButton(c.label, c == sel, Modifier.panel(RoundedCornerShape(50))) { sel = c }
                 }
             }
             ItemGrid(items, kind, false, open, Modifier.weight(1f))
