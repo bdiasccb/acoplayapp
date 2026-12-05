@@ -38,6 +38,7 @@ class PlayerActivity : ComponentActivity() {
         val view = PlayerView(this)
         view.setBackgroundColor(android.graphics.Color.BLACK)
         view.keepScreenOn = true
+        view.resizeMode = Estilo.resize()
         setContentView(view)
 
         val http = DefaultHttpDataSource.Factory()
