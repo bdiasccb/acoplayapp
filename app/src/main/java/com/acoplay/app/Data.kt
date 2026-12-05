@@ -95,11 +95,15 @@ object Panel {
         val urls = api.optJSONArray("urls") ?: return null
         for (i in 0 until urls.length()) {
             val u = urls.optJSONObject(i) ?: continue
-            val full = u.optString("url")
-            val user = u.optString("username")
-            val pass = u.optString("password")
-            if (full.isBlank() || full == "null" || user.isBlank() || user == "null") continue
-            val host = full.substringBefore("/get.php").trimEnd('/')
+            val full = u.optString("url").trim()
+            if (full.isBlank() || full == "null") continue
+            // Se usuário/senha vierem vazios, tira do próprio link M3U (get.php?username=..&password=..)
+            val q = android.net.Uri.parse(full.replace(" ", ""))
+            val user = u.optString("username").trim().takeIf { it.isNotBlank() && it != "null" }
+                ?: q.getQueryParameter("username")?.trim() ?: continue
+            val pass = u.optString("password").trim().takeIf { it.isNotBlank() && it != "null" }
+                ?: q.getQueryParameter("password")?.trim() ?: ""
+            val host = full.substringBefore("/get.php").substringBefore("/player_api.php").trim().trimEnd('/')
             return Account(host, user, pass, u.optString("name"), api.optString("expire_date"))
         }
         return null
