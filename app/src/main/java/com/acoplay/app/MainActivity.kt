@@ -44,9 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -71,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Estilo.carregar(this)
         setContent { AcoApp(resumeTick.intValue, this::play) }
     }
 
@@ -100,7 +99,10 @@ fun AcoApp(tick: Int, play: PlayFn) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf<Screen>(Screen.Loading) }
     var reload by remember { mutableIntStateOf(0) }
+    // Botão "Sair da conta" nas Configurações
+    LaunchedEffect(Estilo.saiu) { if (Estilo.saiu) screen = Screen.Login }
     LaunchedEffect(reload) {
+        if (Estilo.saiu) { screen = Screen.Login; return@LaunchedEffect }
         screen = Screen.Loading
         screen = try {
             val acc = withContext(Dispatchers.IO) {
@@ -117,7 +119,7 @@ fun AcoApp(tick: Int, play: PlayFn) {
             Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent)
             }
-            Screen.Login -> LoginScreen { reload++ }
+            Screen.Login -> LoginScreen { Estilo.entrou(ctx); reload++ }
             is Screen.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("Não foi possível conectar", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -130,29 +132,9 @@ fun AcoApp(tick: Int, play: PlayFn) {
     }
 }
 
-/** Fundo: tons da marca (verde-água) + imagem de fundo da revenda. */
+/** Fundo do tema escolhido (com a fonte gamer). */
 @Composable
-fun Backdrop(content: @Composable () -> Unit) {
-    val ctx = LocalContext.current
-    Box(Modifier.fillMaxSize().background(Bg)) {
-        AsyncImage(
-            model = Panel.bgUrl(ctx), contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(0.35f)
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.radialGradient(listOf(Color(0xFF0E4A4B).copy(alpha = 0.85f), Color.Transparent), center = Offset(0f, 0f), radius = 1800f)
-            )
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.radialGradient(listOf(Accent.copy(alpha = 0.22f), Color.Transparent), center = Offset(1700f, -100f), radius = 1200f)
-            )
-        )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = 0.75f)))))
-        content()
-    }
-}
+fun Backdrop(content: @Composable () -> Unit) = AuroraBackground(content)
 
 @Composable
 fun HomeTab(x: Xtream, wide: Boolean, tick: Int, open: (Item) -> Unit, play: PlayFn, goTab: (Int) -> Unit) {
@@ -302,7 +284,7 @@ fun SeriesScreen(x: Xtream, s: Item, play: PlayFn) {
         season = m.keys.firstOrNull()
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 700.dp
+        val wide = Estilo.wide(maxWidth > 700.dp)
         val map = seasons
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -314,7 +296,7 @@ fun SeriesScreen(x: Xtream, s: Item, play: PlayFn) {
                     AsyncImage(
                         model = s.image, contentDescription = s.name, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(if (wide) 170.dp else 110.dp, if (wide) 250.dp else 160.dp)
-                            .clip(RoundedCornerShape(22.dp)).background(Color(0xFF143436))
+                            .clip(RoundedCornerShape(22.dp)).background(Estilo.tema.painel)
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip("SÉRIE")
@@ -346,7 +328,7 @@ fun SeriesScreen(x: Xtream, s: Item, play: PlayFn) {
                             AsyncImage(
                                 model = e.image.ifBlank { s.image }, contentDescription = null, contentScale = ContentScale.Crop,
                                 modifier = Modifier.size(if (wide) 160.dp else 110.dp, if (wide) 90.dp else 62.dp)
-                                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF143436))
+                                    .clip(RoundedCornerShape(14.dp)).background(Estilo.tema.painel)
                             )
                             Text(e.title, color = Color.White, fontSize = if (wide) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                         }
