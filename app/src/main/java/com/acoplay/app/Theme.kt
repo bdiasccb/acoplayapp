@@ -28,13 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,69 +48,32 @@ import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.Locale
 
-val Accent2 = Color(0xFF1FB3AB)
-val Blue = Color(0xFF3D5BFF)
+val Accent2: Color get() = Estilo.tema.accent2
+val Blue: Color get() = Estilo.tema.extra
 
 /** Gradiente da marca (botões e aba escolhida). */
-val BrandBrush = Brush.horizontalGradient(listOf(Accent, Accent2))
+val BrandBrush: Brush get() = Brush.horizontalGradient(listOf(Accent, Accent2))
 
-/** Painel de vidro escuro (listas, cartões). */
+/** Painel de vidro escuro (listas, cartões), na cor do tema. */
 fun Modifier.panel(shape: Shape = RoundedCornerShape(24.dp)): Modifier =
     this.clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xFF0E1C22).copy(alpha = 0.82f), Color(0xFF071014).copy(alpha = 0.88f))))
+        .background(Brush.verticalGradient(listOf(Estilo.tema.painel.copy(alpha = 0.82f), Estilo.tema.bg.copy(alpha = 0.88f))))
         .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))), shape)
 
-/** Fundo do app: escuro com brilhos verde-água/azul, faixas de luz e pontinhos. A revenda pode ter fundo próprio por cima. */
+/** Fundo do app: desenho do tema escolhido. No tema AcoPlay, a revenda pode ter fundo próprio por cima. */
 @Composable
 fun AuroraBackground(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    Box(Modifier.fillMaxSize().background(Color(0xFF020609))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF07161C), Color(0xFF020507))))
-            fun glow(c: Color, a: Float, cx: Float, cy: Float, r: Float) {
-                drawCircle(
-                    Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), center = Offset(cx, cy), radius = r),
-                    radius = r, center = Offset(cx, cy)
-                )
-            }
-            glow(Accent, 0.30f, w * 0.88f, h * 0.02f, w * 0.55f)
-            glow(Color(0xFF0E6B66), 0.45f, w * 0.10f, h * 0.05f, w * 0.38f)
-            glow(Blue, 0.20f, w * 0.05f, h * 1.0f, w * 0.50f)
-            glow(Accent2, 0.14f, w * 0.65f, h * 0.95f, w * 0.40f)
-            rotate(-16f, pivot = Offset(w / 2, h / 2)) {
-                for (i in 0..6) {
-                    drawRect(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Accent.copy(alpha = 0.045f), Color.Transparent)),
-                        topLeft = Offset(-w * 0.2f, h * (0.08f + i * 0.15f)),
-                        size = Size(w * 1.4f, h * (0.012f + (i % 3) * 0.008f))
-                    )
-                }
-            }
-            val step = 36.dp.toPx()
-            val dot = 1.1.dp.toPx()
-            var y = step / 2
-            while (y < h) {
-                var x = step / 2
-                while (x < w) {
-                    drawCircle(Color.White.copy(alpha = 0.03f), dot, Offset(x, y))
-                    x += step
-                }
-                y += step
-            }
-            drawRect(
-                Brush.radialGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)),
-                    center = Offset(w / 2, h / 2), radius = maxOf(w, h) * 0.75f
-                )
+    val t = Estilo.tema
+    Box(Modifier.fillMaxSize().background(t.bg)) {
+        Canvas(Modifier.fillMaxSize()) { desenhaFundo(t) }
+        if (t.id == "acoplay") {
+            AsyncImage(
+                model = Panel.bgUrl(ctx) + "&custom=1", contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().alpha(0.30f)
             )
         }
-        AsyncImage(
-            model = Panel.bgUrl(ctx) + "&custom=1", contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(0.30f)
-        )
-        content()
+        ComFonte(content)
     }
 }
 
@@ -139,7 +100,7 @@ fun SearchIcon(color: Color = Color.White, size: Dp = 18.dp) {
     }
 }
 
-/** Botão redondo pequeno (lupa etc.). */
+/** Botão redondo pequeno (lupa, engrenagem etc.). */
 @Composable
 fun IconBtn(active: Boolean = false, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
     val src = remember { MutableInteractionSource() }
@@ -181,7 +142,7 @@ fun SearchField(q: String, onChange: (String) -> Unit, hint: String, modifier: M
 @Composable
 fun GridCard(title: String, image: String, live: Boolean, onClick: () -> Unit) {
     FocusBox(RoundedCornerShape(14.dp), Modifier.fillMaxWidth().aspectRatio(if (live) 16f / 9f else 2f / 3f), onClick) { _ ->
-        Box(Modifier.fillMaxSize().background(Color(0xFF12262B)))
+        Box(Modifier.fillMaxSize().background(Estilo.tema.painel))
         if (image.isNotBlank()) {
             AsyncImage(
                 model = image, contentDescription = title,
@@ -194,7 +155,7 @@ fun GridCard(title: String, image: String, live: Boolean, onClick: () -> Unit) {
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = 0.92f))))
         )
         Text(
-            title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp,
+            title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp)
         )
