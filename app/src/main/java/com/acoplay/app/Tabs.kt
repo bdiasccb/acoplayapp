@@ -344,7 +344,7 @@ private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
 fun LivePreview(url: String?, active: Boolean, modifier: Modifier) {
     val ctx = LocalContext.current
     val player = remember {
-        val http = DefaultHttpDataSource.Factory().setUserAgent("AcoPlay").setAllowCrossProtocolRedirects(true)
+        val http = DefaultHttpDataSource.Factory().setUserAgent(Config.UA).setAllowCrossProtocolRedirects(true)
         ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(ctx).setDataSourceFactory(http)).build()
     }
     val owner = LocalLifecycleOwner.current
