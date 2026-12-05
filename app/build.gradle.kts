@@ -1,3 +1,6 @@
+import java.util.Base64
+import java.util.zip.CRC32
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,8 +13,8 @@ listOf(
     Triple("banner_logo.webp", "drawable-nodpi", 277259320L),
     Triple("gamer.ttf", "font", 995776900L)
 ).forEach { (nome, pasta, crc) ->
-    val bytes = java.util.Base64.getMimeDecoder().decode(file("b64/$nome.b64").readText())
-    val c = java.util.zip.CRC32().apply { update(bytes) }.value
+    val bytes = Base64.getMimeDecoder().decode(file("b64/$nome.b64").readText())
+    val c = CRC32().apply { update(bytes) }.value
     if (c != crc) throw GradleException("Arquivo $nome.b64 veio corrompido")
     val dst = file("src/main/res/$pasta/$nome")
     dst.parentFile.mkdirs()
