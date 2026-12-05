@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit
 object Config {
     // TESTE: painel de teste. Para usar o painel de verdade, troque newacoplay por newibo.
     const val PANEL = "https://acoplay.com/newacoplay/api/"
+    // Nome que o app usa para se apresentar ao servidor (alguns servidores bloqueiam nomes desconhecidos)
+    const val UA = "IPTVSmartersPlayer"
     // Link do QR Code da tela de entrada. O MAC do aparelho vai no final.
     const val QR_URL = "https://acoplay.com/newacoplay/api/pagamento.php?mac="
 }
@@ -37,7 +39,7 @@ object Net {
         .build()
 
     fun get(url: String): String {
-        val req = Request.Builder().url(url).header("User-Agent", "AcoPlay").build()
+        val req = Request.Builder().url(url).header("User-Agent", Config.UA).build()
         return http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw Exception("Erro ${r.code}")
             r.body?.string() ?: ""
@@ -46,7 +48,7 @@ object Net {
 
     fun postJson(url: String, json: String): String {
         val body = json.toRequestBody("application/json".toMediaType())
-        val req = Request.Builder().url(url).post(body).header("User-Agent", "AcoPlay").build()
+        val req = Request.Builder().url(url).post(body).header("User-Agent", Config.UA).build()
         return http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw Exception("Erro ${r.code}")
             r.body?.string() ?: ""

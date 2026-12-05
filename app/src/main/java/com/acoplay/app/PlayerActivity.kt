@@ -41,7 +41,7 @@ class PlayerActivity : ComponentActivity() {
         setContentView(view)
 
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent("AcoPlay")
+            .setUserAgent(Config.UA)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
