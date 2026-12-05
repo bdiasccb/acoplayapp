@@ -113,10 +113,30 @@ object Panel {
 
     /** Entrar com usuário e senha. Devolve null se deu certo, ou a mensagem de erro. */
     fun login(ctx: Context, user: String, pass: String): String? {
+        // Confere o login direto do aparelho (alguns servidores bloqueiam o painel)
+        var dns = ""
+        var exp = 0L
+        runCatching {
+            val l = JSONObject(Net.get(Config.PANEL + "login_r.php?lista=1")).optJSONArray("dns")
+            if (l != null) for (i in 0 until l.length()) {
+                val d = l.getString(i).trim().trimEnd('/')
+                val t = runCatching {
+                    JSONObject(Net.get("$d/player_api.php?username=${enc(user.trim())}&password=${enc(pass.trim())}"))
+                }.getOrNull() ?: continue
+                val ui = t.optJSONObject("user_info") ?: continue
+                if (ui.optString("auth") == "1") {
+                    dns = d
+                    exp = ui.optString("exp_date").toLongOrNull() ?: 0L
+                    break
+                }
+            }
+        }
         val body = JSONObject()
             .put("mac", deviceId(ctx))
             .put("username", user.trim())
             .put("password", pass.trim())
+            .put("dns", dns)
+            .put("exp", exp)
             .toString()
         val r = JSONObject(Net.postJson(Config.PANEL + "login_r.php", body))
         return if (r.optBoolean("ok")) null else r.optString("erro", "Não foi possível entrar.")
