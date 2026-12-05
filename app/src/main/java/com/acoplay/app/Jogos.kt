@@ -62,7 +62,7 @@ data class Jogo(
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-/** Busca os jogos de hoje no painel e liga cada um ao canal da lista (pelo código do EPG ou pelo nome). */
+/** Busca os jogos de hoje no painel e liga cada um ao canal (escolhido no painel, pelo EPG ou pelo nome). */
 fun loadJogos(acc: Account): List<Jogo> {
     val arr = JSONArray(Net.get("${acc.host}/player_api.php?username=${enc(acc.user)}&password=${enc(acc.pass)}&action=get_live_streams"))
     val all = ArrayList<Item>()
@@ -82,7 +82,9 @@ fun loadJogos(acc: Account): List<Jogo> {
         val o = a.getJSONObject(i)
         val canal = o.optString("canal")
         val n = normTxt(canal)
-        val item = porEpg[o.optString("epg").trim().lowercase(Locale.ROOT)]
+        val sid = o.optString("stream_id").trim()
+        val item = (if (sid.isEmpty()) null else all.firstOrNull { it.id == sid })
+            ?: porEpg[o.optString("epg").trim().lowercase(Locale.ROOT)]
             ?: (if (n.isEmpty()) null else all.firstOrNull { normTxt(it.name) == n } ?: all.firstOrNull { normTxt(it.name).contains(n) })
         Jogo(
             o.optLong("ts"), o.optString("hora"), o.optString("status", "agendado"),
