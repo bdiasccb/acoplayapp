@@ -1,6 +1,5 @@
 package com.acoplay.app
 
-import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -86,22 +84,26 @@ data class CatEntry(val kind: Kind, val cat: Category, val label: String)
 fun MainScreen(x: Xtream, acc: Account, tick: Int, play: PlayFn) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var series by remember { mutableStateOf<Item?>(null) }
+    var config by remember { mutableStateOf(false) }
     val open: (Item) -> Unit = { item ->
         if (item.kind == Kind.SERIES) series = item
         else play(item.name, item.image, x.streamUrl(item), item.kind == Kind.MOVIE)
     }
-    BackHandler(enabled = series == null && tab != 0) { tab = 0 }
+    BackHandler(enabled = series == null && !config && tab != 0) { tab = 0 }
 
     AuroraBackground {
         val s = series
-        if (s != null) {
+        if (config) {
+            BackHandler { config = false }
+            BoxWithConstraints(Modifier.fillMaxSize()) { Ajustes(acc, Estilo.wide(maxWidth > 700.dp)) { config = false } }
+        } else if (s != null) {
             BackHandler { series = null }
             SeriesScreen(x, s, play)
         } else {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wide = maxWidth > 700.dp
+                val wide = Estilo.wide(maxWidth > 700.dp)
                 Column(Modifier.fillMaxSize()) {
-                    TopBar(wide, acc)
+                    TopBar(wide, acc) { config = true }
                     TabBar(wide, tab) { tab = it }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (tab) {
@@ -132,22 +134,7 @@ private fun kidsCategories(x: Xtream): List<CatEntry> {
 private fun fmtDate(d: String): String = d.split("-").let { if (it.size == 3) "${it[2]}/${it[1]}/${it[0]}" else d }
 
 @Composable
-private fun ExitButton() {
-    val ctx = LocalContext.current
-    val src = remember { MutableInteractionSource() }
-    val f by src.collectIsFocusedAsState()
-    Text(
-        "Sair", color = if (f) Bg else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.clip(RoundedCornerShape(50))
-            .background(if (f) Color(0xFFE5484D) else Color.White.copy(alpha = 0.10f))
-            .then(if (f) Modifier.border(2.dp, Color.White, RoundedCornerShape(50)) else Modifier)
-            .clickable(interactionSource = src, indication = null) { (ctx as? Activity)?.finishAffinity() }
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-    )
-}
-
-@Composable
-private fun TopBar(wide: Boolean, acc: Account) {
+private fun TopBar(wide: Boolean, acc: Account, onConfig: () -> Unit) {
     val hoje = remember { SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(Date()).replaceFirstChar { it.uppercase() } }
     Row(
         Modifier.fillMaxWidth().padding(start = pad(wide), end = pad(wide), top = if (wide) 16.dp else 12.dp),
@@ -162,19 +149,19 @@ private fun TopBar(wide: Boolean, acc: Account) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF4ADE80)))
-                Text("Ativo até " + fmtDate(acc.expire), color = Color.White, fontSize = if (wide) 14.sp else 12.sp)
+                Text("Ativo até " + fmtDate(acc.expire), color = Color.White, fontSize = if (wide) 15.sp else 13.sp)
             }
         }
         Spacer(Modifier.width(if (wide) 24.dp else 8.dp))
         if (wide) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(clockText(), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text(hoje, color = Muted, fontSize = 12.sp)
+                Text(hoje, color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(4.dp))
-                ExitButton()
+                IconBtn(onClick = onConfig) { c -> GearIcon(c) }
             }
         } else {
-            ExitButton()
+            IconBtn(onClick = onConfig) { c -> GearIcon(c) }
         }
     }
 }
@@ -215,8 +202,8 @@ private fun TabText(text: String, selected: Boolean, wide: Boolean, onClick: () 
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, color = if (selected) Bg else Color.White.copy(alpha = 0.88f),
-            fontSize = if (wide) 18.sp else 14.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+            label, color = if (selected) Bg else Color.White.copy(alpha = 0.9f),
+            fontSize = if (wide) 20.sp else 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
         )
     }
 }
@@ -284,11 +271,11 @@ private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    cur?.name ?: "", color = Color.White, fontSize = if (w) 20.sp else 17.sp, fontWeight = FontWeight.Bold,
+                    cur?.name ?: "", color = Color.White, fontSize = if (w) 21.sp else 18.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    e ?: "Sem informação de programação", color = Muted, fontSize = if (w) 14.sp else 13.sp,
+                    e ?: "Sem informação de programação", color = Muted, fontSize = if (w) 15.sp else 14.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -303,8 +290,8 @@ private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
         Column(m.panel(shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Lista de Canais", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("${list.size} canais", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Lista de Canais", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("${list.size} canais", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 IconBtn(active = searching, onClick = { searching = !searching; if (!searching) q = "" }) { c -> SearchIcon(c) }
             }
@@ -338,7 +325,7 @@ private fun TvTab(x: Xtream, acc: Account, wide: Boolean, tick: Int) {
     }
 }
 
-/** Prévia do canal ao vivo dentro da tela (sem controles). */
+/** Prévia do canal ao vivo dentro da tela (sem controles). O ajuste do vídeo vem das Configurações. */
 @OptIn(UnstableApi::class)
 @Composable
 fun LivePreview(url: String?, active: Boolean, modifier: Modifier) {
@@ -374,8 +361,10 @@ fun LivePreview(url: String?, active: Boolean, modifier: Modifier) {
                 useController = false
                 this.player = player
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
+                resizeMode = Estilo.resize()
             }
         },
+        update = { it.resizeMode = Estilo.resize() },
         modifier = modifier
     )
 }
@@ -442,7 +431,7 @@ private fun BrowseTab(key: String, x: Xtream, acc: Account, wide: Boolean, open:
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Categorias", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("Categorias", color = Muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconBtn(active = searching, onClick = toggleSearch) { c -> SearchIcon(c) }
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
