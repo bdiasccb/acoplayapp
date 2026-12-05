@@ -49,8 +49,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-val Accent = Color(0xFF3BE6DC)
-val Bg = Color(0xFF04070A)
+val Accent: Color get() = Estilo.tema.accent
+val Bg: Color get() = Estilo.tema.bg
 val Muted = Color.White.copy(alpha = 0.72f)
 
 fun pad(wide: Boolean): Dp = if (wide) 40.dp else 18.dp
