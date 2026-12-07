@@ -84,7 +84,7 @@ class Monitor : Service(), TextToSpeech.OnInitListener {
         super.onCreate()
         canais(this)
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, "monitor").setSmallIcon(R.drawable.ic_fin).setContentTitle("AcoFinanças ativo")
+        val n = Notification.Builder(this, "monitor").setSmallIcon(R.drawable.ic_notif).setContentTitle("AcoFinanças ativo")
             .setContentText("Avisando pagamentos em tempo real").setContentIntent(abrir).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, n)
         tts = TextToSpeech(this, this)
@@ -126,7 +126,7 @@ class Monitor : Service(), TextToSpeech.OnInitListener {
         val pagamento = e.optString("tipo") == "pagamento"
         val nm = getSystemService(NotificationManager::class.java)
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, if (pagamento) "pagamentos" else "vencimentos").setSmallIcon(R.drawable.ic_fin)
+        val n = Notification.Builder(this, if (pagamento) "pagamentos" else "vencimentos").setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(e.optString("titulo")).setContentText(e.optString("texto"))
             .setStyle(Notification.BigTextStyle().bigText(e.optString("texto"))).setContentIntent(abrir).setAutoCancel(true).build()
         nm.notify(e.optInt("id") + 10, n)

@@ -1,13 +1,15 @@
 package com.acoplay.financas
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -43,13 +47,59 @@ private val Muted = Color(0xFF94A3B8)
 private fun real(v: Double): String = NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(v)
 private fun data(s: String): String = s.split("-").let { if (it.size == 3) "${it[2]}/${it[1]}" else s }
 
-class MainActivity : ComponentActivity() {
+/** Trava de abertura por digital ou PIN. */
+object Trava {
+    private fun p(c: Context) = c.getSharedPreferences("fin", Context.MODE_PRIVATE)
+    fun ligada(c: Context) = p(c).getBoolean("trava", true)
+    fun set(c: Context, v: Boolean) = p(c).edit().putBoolean("trava", v).apply()
+    fun disponivel(c: Context): Boolean {
+        val r = BiometricManager.from(c).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        return r == BiometricManager.BIOMETRIC_SUCCESS
+    }
+}
+
+private fun pedirBiometria(act: FragmentActivity, ok: () -> Unit) {
+    val info = BiometricPrompt.PromptInfo.Builder()
+        .setTitle("AcoFinanças")
+        .setSubtitle("Desbloqueie para ver suas finanças")
+        .setDeviceCredentialAllowed(true)
+        .build()
+    val prompt = BiometricPrompt(act, ContextCompat.getMainExecutor(act),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { ok() }
+        })
+    try { prompt.authenticate(info) } catch (_: Exception) { ok() }
+}
+
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Monitor.canais(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         Monitor.iniciar(this)
-        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Verde)) { App() } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Verde)) { Raiz() } }
+    }
+}
+
+@Composable
+private fun Raiz() {
+    val ctx = LocalContext.current
+    val act = ctx as FragmentActivity
+    val precisa = Trava.ligada(ctx) && Trava.disponivel(ctx)
+    var destravado by remember { mutableStateOf(!precisa) }
+    LaunchedEffect(Unit) { if (!destravado) pedirBiometria(act) { destravado = true } }
+    if (destravado) App() else Bloqueio { pedirBiometria(act) { destravado = true } }
+}
+
+@Composable
+private fun Bloqueio(tentar: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Fundo), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("🔒", fontSize = 52.sp)
+            Text("AcoFinanças bloqueado", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Button(tentar, modifier = Modifier.height(50.dp)) { Text("Desbloquear") }
+        }
     }
 }
 
@@ -67,6 +117,7 @@ private fun Configurar(ok: () -> Unit) {
     val ctx = LocalContext.current
     var url by remember { mutableStateOf(Conf.url(ctx)) }
     var chave by remember { mutableStateOf(Conf.chave(ctx)) }
+    var trava by remember { mutableStateOf(Trava.ligada(ctx)) }
     var msg by remember { mutableStateOf("") }
     var testando by remember { mutableStateOf(false) }
     LaunchedEffect(testando) {
@@ -81,6 +132,13 @@ private fun Configurar(ok: () -> Unit) {
         Text("Cole os dados que aparecem na página de configuração do seu cPanel.", color = Muted)
         OutlinedTextField(url, { url = it }, label = { Text("Endereço (ex.: https://acoplay.com/financas)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(chave, { chave = it }, label = { Text("Chave") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Pedir digital ou PIN ao abrir", color = Color.White)
+                Text("Usa a digital; se não tiver, o PIN do celular", color = Muted, fontSize = 12.sp)
+            }
+            Switch(trava, { trava = it; Trava.set(ctx, it) })
+        }
         if (msg.isNotBlank()) Text(msg, color = Color(0xFFF87171))
         Button({ testando = true }, enabled = !testando, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (testando) "Conectando..." else "Conectar") }
     }
@@ -112,7 +170,6 @@ private fun Painel(sair: () -> Unit) {
         }
         if (j == null) { Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
 
-        // Card grande do mês
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF15803D), Color(0xFF0E7490)))).padding(20.dp)) {
             Text("A receber no mês", color = Color.White.copy(0.85f))
             Text(real(j.optDouble("a_receber_mes")), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
