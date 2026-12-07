@@ -75,7 +75,7 @@ private fun orquestrador(base: String, chave: String): String {
     return js.replace("@BASE@", base.trimEnd('/')).replace("@KEY@", chave)
 }
 
-private class Ponte(val h: Handler, val logs: SnapshotStateList<String>, val aoFeito: () -> Unit) {
+private class Ponte(val h: Handler, val logs: MutableList<String>, val aoFeito: () -> Unit) {
     @JavascriptInterface fun log(m: String) { h.post { logs.add(0, m); while (logs.size > 20) logs.removeAt(logs.size - 1) } }
     @JavascriptInterface fun feito() { h.post { aoFeito() } }
 }
