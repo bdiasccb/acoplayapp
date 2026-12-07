@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,6 +15,19 @@ android {
         targetSdk = 34
         versionCode = 2
         versionName = "1.1"
+    }
+    signingConfigs {
+        getByName("debug") {
+            val ks = file("$rootDir/keystore/aco.keystore")
+            if (!ks.exists()) {
+                ks.parentFile.mkdirs()
+                ks.writeBytes(Base64.getMimeDecoder().decode(file("$rootDir/keystore/aco.keystore.b64").readText()))
+            }
+            storeFile = ks
+            storePassword = "acoplay123"
+            keyAlias = "aco"
+            keyPassword = "acoplay123"
+        }
     }
     buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

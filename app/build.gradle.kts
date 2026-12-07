@@ -33,6 +33,20 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            val ks = file("$rootDir/keystore/aco.keystore")
+            if (!ks.exists()) {
+                ks.parentFile.mkdirs()
+                ks.writeBytes(Base64.getMimeDecoder().decode(file("$rootDir/keystore/aco.keystore.b64").readText()))
+            }
+            storeFile = ks
+            storePassword = "acoplay123"
+            keyAlias = "aco"
+            keyPassword = "acoplay123"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
