@@ -123,18 +123,18 @@ class Monitor : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun avisar(e: JSONObject) {
-        val pagamento = e.optString("tipo") == "pagamento"
+        val tipo = e.optString("tipo")
+        val som = tipo == "pagamento"
+        val fala = e.optString("falar")
+        val canal = if (tipo == "vence_hoje") "vencimentos" else "pagamentos"
         val nm = getSystemService(NotificationManager::class.java)
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, if (pagamento) "pagamentos" else "vencimentos").setSmallIcon(R.drawable.ic_notif)
+        val n = Notification.Builder(this, canal).setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(e.optString("titulo")).setContentText(e.optString("texto"))
             .setStyle(Notification.BigTextStyle().bigText(e.optString("texto"))).setContentIntent(abrir).setAutoCancel(true).build()
         nm.notify(e.optInt("id") + 10, n)
-        if (pagamento) {
-            try { Som.dinheiro() } catch (_: Exception) {}
-            val fala = e.optString("falar")
-            if (ttsOk && fala.isNotBlank()) tts?.speak(fala, TextToSpeech.QUEUE_ADD, null, "p" + e.optInt("id"))
-        }
+        if (som) { try { Som.dinheiro() } catch (_: Exception) {} }
+        if (ttsOk && fala.isNotBlank()) tts?.speak(fala, TextToSpeech.QUEUE_ADD, null, "p" + e.optInt("id"))
     }
 
     override fun onDestroy() { rodando = false; tts?.shutdown(); super.onDestroy() }
