@@ -40,10 +40,10 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-private val Fundo = Color(0xFF0B1020)
-private val Card = Color(0xFF131C36)
-private val Verde = Color(0xFF22C55E)
-private val Muted = Color(0xFF94A3B8)
+val Fundo = Color(0xFF0B1020)
+val Card = Color(0xFF131C36)
+val Verde = Color(0xFF22C55E)
+val Muted = Color(0xFF94A3B8)
 private fun real(v: Double): String = NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(v)
 private fun data(s: String): String = s.split("-").let { if (it.size == 3) "${it[2]}/${it[1]}" else s }
 
@@ -107,8 +107,18 @@ private fun Bloqueio(tentar: () -> Unit) {
 private fun App() {
     val ctx = LocalContext.current
     var pronto by remember { mutableStateOf(Conf.pronto(ctx)) }
-    Box(Modifier.fillMaxSize().background(Fundo)) {
-        if (!pronto) Configurar { pronto = true; Monitor.iniciar(ctx) } else Painel { pronto = false }
+    if (!pronto) { Box(Modifier.fillMaxSize().background(Fundo)) { Configurar { pronto = true; Monitor.iniciar(ctx) } }; return }
+    var aba by remember { mutableIntStateOf(0) }
+    val cores = NavigationBarItemDefaults.colors(selectedIconColor = Verde, selectedTextColor = Verde, indicatorColor = Fundo, unselectedIconColor = Muted, unselectedTextColor = Muted)
+    Scaffold(containerColor = Fundo, bottomBar = {
+        NavigationBar(containerColor = Card) {
+            NavigationBarItem(selected = aba == 0, onClick = { aba = 0 }, icon = { Text("💰") }, label = { Text("Painel") }, colors = cores)
+            NavigationBarItem(selected = aba == 1, onClick = { aba = 1 }, icon = { Text("🔁") }, label = { Text("Revendas") }, colors = cores)
+        }
+    }) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize().background(Fundo)) {
+            if (aba == 0) Painel { pronto = false } else Revendas()
+        }
     }
 }
 
