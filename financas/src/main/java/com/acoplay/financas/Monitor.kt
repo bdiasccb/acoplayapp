@@ -133,7 +133,7 @@ class Monitor : Service(), TextToSpeech.OnInitListener {
             .setContentTitle(e.optString("titulo")).setContentText(e.optString("texto"))
             .setStyle(Notification.BigTextStyle().bigText(e.optString("texto"))).setContentIntent(abrir).setAutoCancel(true).build()
         nm.notify(e.optInt("id") + 10, n)
-        if (som) { try { Som.dinheiro() } catch (_: Exception) {} }
+        if (som) { try { Som.dinheiro(); Thread.sleep(2000) } catch (_: Exception) {} }
         if (ttsOk && fala.isNotBlank()) tts?.speak(fala, TextToSpeech.QUEUE_ADD, null, "p" + e.optInt("id"))
     }
 
