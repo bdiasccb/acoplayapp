@@ -107,18 +107,8 @@ private fun Bloqueio(tentar: () -> Unit) {
 private fun App() {
     val ctx = LocalContext.current
     var pronto by remember { mutableStateOf(Conf.pronto(ctx)) }
-    if (!pronto) { Box(Modifier.fillMaxSize().background(Fundo)) { Configurar { pronto = true; Monitor.iniciar(ctx) } }; return }
-    var aba by remember { mutableIntStateOf(0) }
-    val cores = NavigationBarItemDefaults.colors(selectedIconColor = Verde, selectedTextColor = Verde, indicatorColor = Fundo, unselectedIconColor = Muted, unselectedTextColor = Muted)
-    Scaffold(containerColor = Fundo, bottomBar = {
-        NavigationBar(containerColor = Card) {
-            NavigationBarItem(selected = aba == 0, onClick = { aba = 0 }, icon = { Text("💰") }, label = { Text("Painel") }, colors = cores)
-            NavigationBarItem(selected = aba == 1, onClick = { aba = 1 }, icon = { Text("🔁") }, label = { Text("Revendas") }, colors = cores)
-        }
-    }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().background(Fundo)) {
-            if (aba == 0) Painel { pronto = false } else Revendas()
-        }
+    Box(Modifier.fillMaxSize().background(Fundo)) {
+        if (!pronto) Configurar { pronto = true; Monitor.iniciar(ctx) } else Painel { pronto = false }
     }
 }
 
@@ -191,11 +181,10 @@ private fun Painel(sair: () -> Unit) {
         }
 
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFF2563EB)))).padding(20.dp)) {
-            Text("Lucro total do mês", color = Color.White.copy(0.85f))
-            Text(real(j.optDouble("lucro_total")), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Lucro do mês", color = Color.White.copy(0.85f))
+            Text(real(j.optDouble("lucro_clientes")), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(6.dp))
-            Text("Clientes ${real(j.optDouble("lucro_clientes"))}   ·   Revendas ${real(j.optDouble("revendas_lucro"))}", color = Color.White, fontSize = 13.sp)
-            Text("Gasto em créditos: ${real(j.optDouble("gasto_clientes") + j.optDouble("revendas_gasto"))}", color = Color.White.copy(0.85f), fontSize = 12.sp)
+            Text("Receita ${real(j.optDouble("a_receber_mes"))}   ·   Gasto em créditos ${real(j.optDouble("gasto_clientes"))}", color = Color.White, fontSize = 13.sp)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
