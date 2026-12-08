@@ -190,6 +190,14 @@ private fun Painel(sair: () -> Unit) {
             Row { Text("Recebido ${real(j.optDouble("recebido_mes"))}", color = Color.White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("Falta ${real(j.optDouble("falta_receber"))}", color = Color.White) }
         }
 
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFF2563EB)))).padding(20.dp)) {
+            Text("Lucro total do mês", color = Color.White.copy(0.85f))
+            Text(real(j.optDouble("lucro_total")), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(6.dp))
+            Text("Clientes ${real(j.optDouble("lucro_clientes"))}   ·   Revendas ${real(j.optDouble("revendas_lucro"))}", color = Color.White, fontSize = 13.sp)
+            Text("Gasto em créditos: ${real(j.optDouble("gasto_clientes") + j.optDouble("revendas_gasto"))}", color = Color.White.copy(0.85f), fontSize = 12.sp)
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cartao("Vencem hoje", j.optJSONArray("vencem_hoje"), Color(0xFFF59E0B), Modifier.weight(1f)) { aberta = Lista("Vencem hoje", it) }
             Cartao("Próximos 3 dias", j.optJSONArray("proximos_3_dias"), Color(0xFF38BDF8), Modifier.weight(1f)) { aberta = Lista("Próximos 3 dias", it) }
