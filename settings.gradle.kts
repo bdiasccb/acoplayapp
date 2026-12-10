@@ -9,3 +9,4 @@ rootProject.name = "AcoPlay"
 include(":app")
 include(":gestor")
 include(":financas")
+include(":gustavoapp")
