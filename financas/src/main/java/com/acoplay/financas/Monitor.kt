@@ -25,6 +25,9 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
+/** Cor de realce verde da notificação. */
+private const val VERDE = 0xFF22C55E.toInt()
+
 /** Guarda o endereço e a chave do servidor. */
 object Conf {
     private fun p(c: Context) = c.getSharedPreferences("fin", Context.MODE_PRIVATE)
@@ -84,7 +87,7 @@ class Monitor : Service(), TextToSpeech.OnInitListener {
         super.onCreate()
         canais(this)
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, "monitor").setSmallIcon(R.drawable.ic_notif).setContentTitle("AcoFinanças ativo")
+        val n = Notification.Builder(this, "monitor").setSmallIcon(R.drawable.ic_notif).setColor(VERDE).setContentTitle("AcoFinanças ativo")
             .setContentText("Avisando pagamentos em tempo real").setContentIntent(abrir).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, n)
         tts = TextToSpeech(this, this)
@@ -129,7 +132,7 @@ class Monitor : Service(), TextToSpeech.OnInitListener {
         val canal = if (tipo == "vence_hoje") "vencimentos" else "pagamentos"
         val nm = getSystemService(NotificationManager::class.java)
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, canal).setSmallIcon(R.drawable.ic_notif)
+        val n = Notification.Builder(this, canal).setSmallIcon(R.drawable.ic_notif).setColor(VERDE)
             .setContentTitle(e.optString("titulo")).setContentText(e.optString("texto"))
             .setStyle(Notification.BigTextStyle().bigText(e.optString("texto"))).setContentIntent(abrir).setAutoCancel(true).build()
         nm.notify(e.optInt("id") + 10, n)
